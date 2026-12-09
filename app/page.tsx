@@ -1,123 +1,192 @@
-export const dynamic = "force-dynamic"; // <--- ESTA ES LA LÍNEA MÁGICA QUE OBLIGA A ACTUALIZAR EN TIEMPO REAL
-
-import { supabase } from "@/lib/supabase";
 import Link from "next/link";
+import { Baby, ChartColumn, ChevronRight, ClipboardList, Syringe, Tag, TriangleAlert, Trophy } from "lucide-react";
+import { BotonSalir } from "@/components/BotonSalir";
+import { IconoOveja } from "@/components/iconos";
+import { Aviso, Contenido, Dato, Encabezado, Lista, Seccion } from "@/components/ui";
+import { DIAS_CRIA_PENDIENTE, EDAD_DESVIEJE } from "@/lib/config";
+import { traerCrias, traerIncidencias, traerMadres } from "@/lib/datos";
+import { estadisticasAnio } from "@/lib/estadisticas";
+import { diasEntre, edadAnios, hoyISO, nombreMes } from "@/lib/fechas";
+import { cn, eur, num } from "@/lib/formato";
+import { detectarProblemas } from "@/lib/revision";
+import { dbServidor } from "@/lib/supabase/server";
 
-export default async function Home() {
-  // 1. CONSULTA DE MADRES
-  const { count: totalHistoricoMadres } = await supabase
-    .from('madres')
-    .select('*', { count: 'exact', head: true });
+export const dynamic = "force-dynamic";
 
-  const { count: vivasMadres } = await supabase
-    .from('madres')
-    .select('*', { count: 'exact', head: true })
-    .eq('estado', 'Activa');
+export default async function Inicio() {
+  const sb = await dbServidor();
+  // madres con "*" para recoger cria_origen_id solo si ya se aplicó 01_esquema_mejoras.sql
+  const [madres, crias, incidencias] = await Promise.all([
+    traerMadres(sb, "*"),
+    traerCrias(sb, "id, crotal_nacimiento, fecha_nacimiento, destino, precio_venta, fecha_venta, id_madre_vinculada, sexo"),
+    traerIncidencias(sb, "id, fecha_incidencia, id_madre_vinculada, tipo_incidencia"),
+  ]);
 
-  // 2. CONSULTA DE CRÍAS (Las que no tienen destino asignado aún)
-  const { count: totalCrias } = await supabase
-    .from('crias')
-    .select('*', { count: 'exact', head: true })
-    .is('destino', null);
+  const hoy = hoyISO();
+  const anio = hoy.slice(0, 4);
+  const activas = madres.filter((m) => m.estado === "Activa");
+  const enFinca = crias.filter((c) => !c.destino);
+  const pendientes = enFinca.filter((c) => c.fecha_nacimiento && diasEntre(c.fecha_nacimiento, hoy) > DIAS_CRIA_PENDIENTE);
+  const desvieje = activas.filter((m) => (edadAnios(m.fecha_nacimiento, hoy) ?? 0) >= EDAD_DESVIEJE);
+  const ventasAnio = crias.filter((c) => c.precio_venta != null && c.fecha_venta?.startsWith(anio));
+  const ingresosAnio = ventasAnio.reduce((s, c) => s + (Number(c.precio_venta) || 0), 0);
+  const est = estadisticasAnio(crias, anio);
+  const problemas = detectarProblemas(madres, crias, incidencias, hoy);
 
-  // 3. CONSULTA DE DINERO (Ventas)
-  const { data: ventasCrias } = await supabase
-    .from('crias')
-    .select('precio_venta')
-    .not('precio_venta', 'is', null);
+  // Nacimientos por mes del año en curso
+  const porMes = Array.from({ length: 12 }, (_, i) => {
+    const mes = `${anio}-${String(i + 1).padStart(2, "0")}`;
+    return crias.filter((c) => c.fecha_nacimiento?.startsWith(mes)).length;
+  });
+  const maxMes = Math.max(1, ...porMes);
+  const mesActual = Number(hoy.slice(5, 7));
 
-  // Sumamos todos los precios de venta
-  const totalDinero = ventasCrias?.reduce((acc, v) => acc + (Number(v.precio_venta) || 0), 0) || 0;
+  const fechaTexto = new Date().toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Madrid" });
+  const fechaLarga = fechaTexto.charAt(0).toUpperCase() + fechaTexto.slice(1);
+
+  const avisos = [
+    pendientes.length > 0 && {
+      href: "/crias?destino=FINCA",
+      icono: <Baby className="size-5" />,
+      texto: `${pendientes.length} crías en finca con más de ${DIAS_CRIA_PENDIENTE} días`,
+      detalle: "Asígnales destino: venta, recría, regalo o baja",
+      tono: "text-sky-700 bg-sky-50",
+    },
+    desvieje.length > 0 && {
+      href: "/rendimiento?vista=alertas",
+      icono: <TriangleAlert className="size-5" />,
+      texto: `${desvieje.length} madres con ${EDAD_DESVIEJE} años o más`,
+      detalle: "Candidatas a desvieje",
+      tono: "text-red-700 bg-red-50",
+    },
+    problemas.length > 0 && {
+      href: "/revisar",
+      icono: <ClipboardList className="size-5" />,
+      texto: `${problemas.length} datos para revisar`,
+      detalle: "Crotales raros, fechas imposibles, duplicados…",
+      tono: "text-amber-700 bg-amber-50",
+    },
+  ].filter(Boolean) as { href: string; icono: React.ReactNode; texto: string; detalle: string; tono: string }[];
 
   return (
-    <main className="p-4 bg-gray-50 min-h-screen pb-12">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-black text-green-800 tracking-tighter uppercase italic">Ganadería Control</h1>
-        <div className="bg-yellow-100 px-3 py-1 rounded-full border border-yellow-200">
-           <span className="text-[10px] font-black text-yellow-700 uppercase">Balance: {totalDinero.toLocaleString('es-ES')}€</span>
-        </div>
-      </div>
-      
-      {/* SECCIÓN DE ESTADÍSTICAS RÁPIDAS */}
-      <div className="grid grid-cols-2 gap-4 mb-8">
-        <div className="bg-white p-4 rounded-[30px] shadow-sm border border-green-100 flex flex-col items-center justify-center text-center">
-          <p className="text-[9px] text-gray-400 font-black uppercase tracking-widest mb-1">Censo Madres</p>
-          <p className="text-4xl font-black text-green-700">{vivasMadres || 0}</p>
-          <p className="text-[9px] text-gray-400 font-bold mt-1 uppercase">Historial: {totalHistoricoMadres || 0}</p>
-        </div>
-
-        <div className="bg-white p-4 rounded-[30px] shadow-sm border border-blue-100 flex flex-col items-center justify-center text-center">
-          <p className="text-[9px] text-gray-400 font-black uppercase tracking-widest mb-1">Crías en Finca</p>
-          <p className="text-4xl font-black text-blue-700">{totalCrias || 0}</p>
-          <p className="text-[9px] text-blue-300 font-bold mt-1 uppercase tracking-tighter italic">Pendientes gestión</p>
-        </div>
-      </div>
-
-      {/* SECCIÓN DE NAVEGACIÓN */}
-      <div className="flex flex-col gap-3">
-        
-        {/* CONTABILIDAD / VENTAS */}
-        <Link href="/ventas" className="bg-gray-900 p-6 rounded-[35px] shadow-xl flex items-center justify-between hover:scale-[1.02] transition-all active:scale-95">
-          <div className="flex items-center gap-4">
-            <span className="text-4xl">💰</span>
-            <div>
-              <h2 className="font-black text-lg text-white tracking-tight">Ventas y Ganancias</h2>
-              <p className="text-xs text-gray-400 font-bold uppercase tracking-widest">Total: {totalDinero.toLocaleString('es-ES')} €</p>
-            </div>
-          </div>
-          <span className="text-2xl text-yellow-500 font-black">→</span>
-        </Link>
-
-        {/* REGISTRAR PARTO */}
-        <Link href="/partos/nuevo" className="bg-white p-6 rounded-[30px] shadow-sm border border-gray-100 flex items-center justify-between active:scale-95 transition-all">
-          <div className="flex items-center gap-4">
-            <span className="text-4xl">🐑</span>
-            <div>
-              <h2 className="font-black text-lg text-gray-800 tracking-tight">Registrar Parto</h2>
-              <p className="text-xs text-gray-500 font-bold uppercase">Nacimientos del día</p>
-            </div>
-          </div>
-          <span className="text-2xl text-green-500 font-black">→</span>
-        </Link>
-
-        {/* CENSOS (Botones cuadrados) */}
+    <>
+      <Encabezado titulo="Ganadería Control" subtitulo={fechaLarga} acciones={<BotonSalir />} />
+      <Contenido>
         <div className="grid grid-cols-2 gap-3">
-          <Link href="/crias" className="bg-blue-50 p-5 rounded-[30px] border border-blue-100 flex flex-col gap-2 active:scale-95 transition-all">
-            <span className="text-3xl">📋</span>
-            <h2 className="font-black text-blue-900 leading-none">Censo<br/>Crías</h2>
-          </Link>
+          <Dato
+            etiqueta="Madres activas"
+            valor={num(activas.length)}
+            detalle={`${num(madres.length)} en el histórico`}
+            tono="verde"
+            href="/madres"
+            icono={<IconoOveja className="size-5" />}
+          />
+          <Dato
+            etiqueta="Crías en finca"
+            valor={num(enFinca.length)}
+            detalle={pendientes.length ? `${pendientes.length} pendientes de gestionar` : "Todas al día"}
+            tono="cielo"
+            href="/crias?destino=FINCA"
+            icono={<Baby className="size-5" />}
+          />
+          <Dato
+            etiqueta={`Ventas ${anio}`}
+            valor={eur(ingresosAnio, 0)}
+            detalle={`${num(ventasAnio.length)} animales vendidos`}
+            href="/ventas"
+            icono={<Tag className="size-5" />}
+          />
+          <Dato
+            etiqueta={`Nacidos ${anio}`}
+            valor={num(est.nacidos)}
+            detalle={est.partos ? `${num(est.partos)} partos · ${est.prolificidad.toFixed(2).replace(".", ",")} crías/parto` : "Sin partos este año"}
+            icono={<ChartColumn className="size-5" />}
+          />
+        </div>
 
-          <Link href="/madres" className="bg-green-50 p-5 rounded-[30px] border border-green-100 flex flex-col gap-2 active:scale-95 transition-all">
-            <span className="text-3xl">🧾</span>
-            <h2 className="font-black text-green-900 leading-none">Censo<br/>Madres</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <Link
+            href="/partos/nuevo"
+            className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-700 font-semibold text-white shadow-sm hover:bg-emerald-800 active:bg-emerald-900"
+          >
+            <Baby className="size-5" /> Registrar parto
+          </Link>
+          <Link
+            href="/incidencias/nueva"
+            className="flex h-14 items-center justify-center gap-2 rounded-2xl border border-gray-300 bg-white font-semibold text-gray-800 hover:bg-gray-50 active:bg-gray-100"
+          >
+            <Syringe className="size-5" /> Incidencia
           </Link>
         </div>
 
-        {/* RANKING Y RENTABILIDAD */}
-        <Link href="/rendimiento" className="bg-yellow-50 p-6 rounded-[30px] shadow-sm border border-yellow-100 flex items-center justify-between active:scale-95 transition-all mt-1">
-          <div className="flex items-center gap-4">
-            <span className="text-4xl">🏆</span>
-            <div>
-              <h2 className="font-black text-lg text-yellow-900 tracking-tight">Ranking de Madres</h2>
-              <p className="text-[10px] text-yellow-700 font-black uppercase tracking-widest">Rentabilidad y Desvieje</p>
+        {avisos.length > 0 ? (
+          <Seccion titulo="Para hoy">
+            <Lista>
+              {avisos.map((a) => (
+                <Link key={a.href} href={a.href} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 active:bg-gray-100">
+                  <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", a.tono)}>{a.icono}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-gray-900">{a.texto}</span>
+                    <span className="block text-sm text-gray-500">{a.detalle}</span>
+                  </span>
+                  <ChevronRight className="size-5 shrink-0 text-gray-300" />
+                </Link>
+              ))}
+            </Lista>
+          </Seccion>
+        ) : (
+          <Aviso tono="verde">Todo al día: no hay avisos pendientes.</Aviso>
+        )}
+
+        <Seccion titulo={`Nacimientos por mes · ${anio}`}>
+          <div className="rounded-2xl border border-gray-200 bg-white p-4">
+            <div className="flex h-32 items-end gap-1.5" role="img" aria-label={`Nacimientos por mes en ${anio}`}>
+              {porMes.map((n, i) => (
+                <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                  <span className="text-[11px] tabular-nums text-gray-500">{n || ""}</span>
+                  <div
+                    className={cn("w-full rounded-t-md", i + 1 === mesActual ? "bg-emerald-600" : "bg-emerald-200")}
+                    style={{ height: `${(n / maxMes) * 100}%`, minHeight: n ? 4 : 2 }}
+                    title={`${nombreMes(i + 1)}: ${n}`}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="mt-1.5 flex gap-1.5">
+              {porMes.map((_, i) => (
+                <span key={i} className="flex-1 text-center text-[11px] text-gray-500">
+                  {nombreMes(i + 1, true).charAt(0).toUpperCase()}
+                </span>
+              ))}
             </div>
           </div>
-          <span className="text-2xl text-yellow-500 font-black">→</span>
-        </Link>
+        </Seccion>
 
-        {/* REGISTRAR INCIDENCIA */}
-        <Link href="/incidencias/" className="bg-white p-6 rounded-[30px] shadow-sm border border-gray-100 flex items-center justify-between active:scale-95 transition-all mb-10">
-          <div className="flex items-center gap-4">
-            <span className="text-4xl">⚠️</span>
-            <div>
-              <h2 className="font-black text-lg text-gray-800 tracking-tight">Incidencias</h2>
-              <p className="text-xs text-gray-500 font-bold uppercase">Bajas y tratamientos</p>
-            </div>
-          </div>
-          <span className="text-2xl text-red-500 font-black">→</span>
-        </Link>
-
-      </div>
-    </main>
+        <Seccion titulo="Análisis">
+          <Lista>
+            <Link href="/rendimiento" className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+              <span className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-700">
+                <Trophy className="size-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block font-medium">Ranking y desvieje</span>
+                <span className="block text-sm text-gray-500">Qué madres rinden más y cuáles conviene retirar</span>
+              </span>
+              <ChevronRight className="size-5 text-gray-300" />
+            </Link>
+            <Link href="/revisar" className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+              <span className="grid size-10 place-items-center rounded-xl bg-gray-100 text-gray-700">
+                <ClipboardList className="size-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block font-medium">Revisar datos</span>
+                <span className="block text-sm text-gray-500">{problemas.length ? `${problemas.length} posibles errores` : "Sin errores detectados"}</span>
+              </span>
+              <ChevronRight className="size-5 text-gray-300" />
+            </Link>
+          </Lista>
+        </Seccion>
+      </Contenido>
+    </>
   );
 }

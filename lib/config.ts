@@ -1,0 +1,78 @@
+import type { Destino } from "./tipos";
+
+/** Valor con el que se cuenta cada cría que pasa a recría en el ranking. */
+export const VALOR_RECRIA_EUROS = 120;
+
+/** Edad (años) a partir de la que se avisa / se recomienda desvieje. */
+export const EDAD_AVISO = 6;
+export const EDAD_DESVIEJE = 7;
+
+/** Meses sin parir a partir de los que una madre adulta se considera improductiva. */
+export const MESES_SIN_PARIR_AVISO = 18;
+
+/** Días sin gestionar a partir de los que una cría en finca sale como pendiente. */
+export const DIAS_CRIA_PENDIENTE = 90;
+
+export const DESTINOS: { valor: Destino; etiqueta: string }[] = [
+  { valor: "Venta", etiqueta: "Venta" },
+  { valor: "Recria", etiqueta: "Recría" },
+  { valor: "Regalo", etiqueta: "Regalo" },
+  { valor: "Baja", etiqueta: "Baja" },
+];
+
+export function etiquetaDestino(d: string | null | undefined) {
+  if (!d) return "En finca";
+  return DESTINOS.find((x) => x.valor === d)?.etiqueta ?? d;
+}
+
+/** Tipos de incidencia que se ofrecen al registrar (se añaden los que ya existan en la BBDD). */
+export const TIPOS_INCIDENCIA = [
+  "ESPONJAS",
+  "VACUNA",
+  "TRATAMIENTO",
+  "MAMIA",
+  "COJERA",
+  "SECA",
+  "ABORTO",
+  "PARTO MUERTO",
+  "VIEJA",
+  "VENTA",
+  "BAJA",
+  "MUERTA",
+];
+
+/** Estos tipos sacan a la madre del censo activo. */
+export const TIPOS_BAJA = ["BAJA", "VENTA", "MUERTA", "VIEJA"];
+
+/** Estos tipos no son problemas de salud (no cuentan como "mala salud" en el ranking). */
+export const TIPOS_NO_SANITARIOS = ["ESPONJAS", "VACUNA", "VENTA", "BAJA", "MUERTA", "VIEJA"];
+
+export function normalizarTipo(tipo: string | null | undefined) {
+  return (tipo ?? "").trim().toUpperCase();
+}
+
+export type Tono = "verde" | "gris" | "rojo" | "violeta" | "ambar" | "azul" | "cielo";
+
+export function tonoDestino(d: string | null | undefined): Tono {
+  switch (d) {
+    case "Venta":
+      return "verde";
+    case "Recria":
+      return "violeta";
+    case "Regalo":
+      return "ambar";
+    case "Baja":
+      return "rojo";
+    default:
+      return "cielo";
+  }
+}
+
+export function tonoTipoIncidencia(tipo: string | null | undefined): Tono {
+  const t = normalizarTipo(tipo);
+  if (["BAJA", "MUERTA", "VIEJA"].includes(t) || t.startsWith("PARTO MUERTO") || t === "ABORTO") return "rojo";
+  if (t === "VENTA") return "verde";
+  if (["ESPONJAS", "ESPONJA", "VACUNA", "TRATAMIENTO"].includes(t)) return "azul";
+  if (["MAMIA", "COJERA", "SECA"].includes(t)) return "ambar";
+  return "gris";
+}
