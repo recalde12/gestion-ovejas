@@ -1,12 +1,12 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Baby, Check } from "lucide-react";
 import { Crotal, IconoSexo } from "./Crotal";
-import { Buscador, Fichas, Segmentado, Tarjeta, Vacio } from "./ui";
+import { Buscador, Fichas, Insignia, Segmentado, Tarjeta, Vacio } from "./ui";
 import { coincideCrotal, normalizarCrotal } from "@/lib/crotal";
 import type { CriaEnFinca } from "@/lib/datos";
 import { edadTexto, fmtFecha } from "@/lib/fechas";
-import { cn } from "@/lib/formato";
+import { cn, plural } from "@/lib/formato";
 
 type Sexo = "TODOS" | "MACHO" | "HEMBRA";
 
@@ -16,11 +16,15 @@ export function SelectorCrias({
   seleccion,
   onCambio,
   error,
+  marcas,
 }: {
   crias: CriaEnFinca[];
   seleccion: Set<number>;
-  onCambio: (ids: Set<number>) => void;
+  /** Admite una función, como setState, para no perder marcas hechas muy seguidas. */
+  onCambio: Dispatch<SetStateAction<Set<number>>>;
   error?: string | null;
+  /** Etiqueta roja por cría (p. ej. "En supresión"). */
+  marcas?: Map<number, string>;
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [sexo, setSexo] = useState<Sexo>("TODOS");
@@ -39,11 +43,12 @@ export function SelectorCrias({
   const visibles = useMemo(() => base.filter((c) => anioActivo === "TODOS" || c.fecha_nacimiento?.startsWith(anioActivo)), [base, anioActivo]);
   const faltanPorMarcar = visibles.filter((c) => !seleccion.has(c.id)).length;
 
-  const alternar = (id: number) => {
-    const nueva = new Set(seleccion);
-    if (!nueva.delete(id)) nueva.add(id);
-    onCambio(nueva);
-  };
+  const alternar = (id: number) =>
+    onCambio((previa) => {
+      const nueva = new Set(previa);
+      if (!nueva.delete(id)) nueva.add(id);
+      return nueva;
+    });
 
   return (
     <div className="space-y-3">
@@ -71,11 +76,11 @@ export function SelectorCrias({
       />
       <div className="flex min-h-6 items-center justify-between gap-3 px-1 text-sm">
         <p className="text-gray-600">
-          {visibles.length} en la lista{seleccion.size > 0 && <strong className="font-semibold text-gray-900"> · {seleccion.size} marcadas</strong>}
+          {visibles.length} en la lista{seleccion.size > 0 && <strong className="font-semibold text-gray-900"> · {plural(seleccion.size, "marcada")}</strong>}
         </p>
         <div className="flex shrink-0 gap-3 whitespace-nowrap font-medium">
           {faltanPorMarcar > 0 && (
-            <button type="button" className="text-emerald-700 hover:underline" onClick={() => onCambio(new Set([...seleccion, ...visibles.map((c) => c.id)]))}>
+            <button type="button" className="text-emerald-700 hover:underline" onClick={() => onCambio((previa) => new Set([...previa, ...visibles.map((c) => c.id)]))}>
               Marcar las {visibles.length}
             </button>
           )}
@@ -116,6 +121,7 @@ export function SelectorCrias({
                     {fmtFecha(c.fecha_nacimiento)} · {edadTexto(c.fecha_nacimiento)} · de …{c.crotalMadre.slice(-5)}
                   </span>
                 </span>
+                {marcas?.has(c.id) && <Insignia tono="rojo">{marcas.get(c.id)}</Insignia>}
               </button>
             );
           })}

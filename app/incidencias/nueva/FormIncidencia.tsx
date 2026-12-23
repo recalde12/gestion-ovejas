@@ -1,6 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { BuscadorMadre } from "@/components/BuscadorMadre";
 import { useAvisos } from "@/components/interactivos";
 import { Aviso, Boton, Campo, Contenido, Encabezado, claseInput } from "@/components/ui";
@@ -8,9 +10,11 @@ import { TIPOS_BAJA, TIPOS_INCIDENCIA, normalizarTipo } from "@/lib/config";
 import { mensajeError } from "@/lib/datos";
 import { fmtFecha, hoyISO, validarFecha } from "@/lib/fechas";
 import { cn } from "@/lib/formato";
+import { useCarga } from "@/lib/hooks";
 import { calcularParto, tipoReproductivo } from "@/lib/reproduccion";
 import { db } from "@/lib/supabase/client";
 import type { Madre } from "@/lib/tipos";
+import { supresionEn, traerTratamientos, tratamientosDeMadre } from "@/lib/tratamientos";
 
 const LOTE = 500;
 
@@ -29,6 +33,15 @@ export function FormIncidencia({ madreInicial, tipoInicial }: { madreInicial?: n
   const esBaja = TIPOS_BAJA.includes(tipoFinal);
   const repro = tipoReproductivo(tipoFinal);
   const parto = repro && !validarFecha(fecha) ? calcularParto(repro, fecha) : null;
+
+  const { datos: tratamientos = [] } = useCarga(() => traerTratamientos(db()));
+  const enSupresion =
+    tipoFinal === "VENTA"
+      ? madres.flatMap((m) => {
+          const hasta = supresionEn(tratamientosDeMadre(m, tratamientos), fecha)?.carne;
+          return hasta ? [`…${m.numero_crotal_adulto.slice(-5)} (${fmtFecha(hasta)})`] : [];
+        })
+      : [];
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +115,16 @@ export function FormIncidencia({ madreInicial, tipoInicial }: { madreInicial?: n
             {tipo === "OTRO" && (
               <input className={cn(claseInput, "mt-2")} value={otro} onChange={(e) => setOtro(e.target.value)} placeholder="Escribe el tipo" autoCapitalize="characters" autoFocus />
             )}
+            <p className="mt-2 text-sm text-gray-500">
+              ¿Les has dado un medicamento? <Link href={madreInicial ? `/tratamientos/nuevo?madre=${madreInicial}` : "/tratamientos/nuevo"} className="font-medium text-emerald-700 hover:underline">Apúntalo como tratamiento</Link>
+            </p>
           </Campo>
+
+          {enSupresion.length > 0 && (
+            <Aviso tono="rojo" icono={<TriangleAlert className="size-5" />} titulo="En supresión: no pueden ir a matadero">
+              {enSupresion.join(", ")}. Entre paréntesis, el día en que quedan libres.
+            </Aviso>
+          )}
 
           {esBaja && (
             <Aviso tono="ambar">

@@ -40,7 +40,7 @@ const cabeceras = { apikey: clave, Authorization: `Bearer ${clave}` };
 
 // 1. Esquema expuesto por la API (tablas y columnas). Supabase solo lo sirve
 //    con la clave de servicio; con la pública usamos la lista de tablas conocidas.
-const TABLAS_CONOCIDAS = ["madres", "crias", "incidencias", "partos_incidencias", "machos", "leche_recogidas", "miembros"];
+const TABLAS_CONOCIDAS = ["madres", "crias", "incidencias", "partos_incidencias", "machos", "leche_recogidas", "tratamientos", "miembros"];
 let tablas = TABLAS_CONOCIDAS;
 const resEsquema = await fetch(`${url}/rest/v1/`, { headers: { ...cabeceras, Accept: "application/openapi+json" } });
 if (resEsquema.ok) {

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Baby, CalendarDays, ChevronRight, Pencil, Syringe, Trash2 } from "lucide-react";
 import { Crotal, IconoSexo } from "@/components/Crotal";
+import { AvisoSupresion } from "@/components/Supresion";
 import { BotonConfirmar, Hoja, useAvisos } from "@/components/interactivos";
 import {
   Aviso,
@@ -31,6 +32,7 @@ import { eur } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
 import { preverParto } from "@/lib/reproduccion";
 import { db } from "@/lib/supabase/client";
+import { supresionEn, traerTratamientos, tratamientosDeMadre } from "@/lib/tratamientos";
 import type { Cria, Incidencia, Madre } from "@/lib/tipos";
 
 export function FichaMadre({ id }: { id: number }) {
@@ -41,16 +43,17 @@ export function FichaMadre({ id }: { id: number }) {
 
   const { datos, error, cargando, recargar } = useCarga(async () => {
     const sb = db();
-    const [madreRes, criasRes, incRes, todas] = await Promise.all([
+    const [madreRes, criasRes, incRes, todas, tratamientos] = await Promise.all([
       sb.from("madres").select("*").eq("id", id).maybeSingle(),
       sb.from("crias").select("*").eq("id_madre_vinculada", id).order("fecha_nacimiento", { ascending: false }).order("id"),
       sb.from("incidencias").select("*").eq("id_madre_vinculada", id).order("fecha_incidencia", { ascending: false }),
       traerMadres(sb),
+      traerTratamientos(sb),
     ]);
     if (madreRes.error) throw madreRes.error;
     if (criasRes.error) throw criasRes.error;
     if (incRes.error) throw incRes.error;
-    return { madre: madreRes.data as Madre | null, crias: (criasRes.data ?? []) as Cria[], incidencias: (incRes.data ?? []) as Incidencia[], todas };
+    return { madre: madreRes.data as Madre | null, crias: (criasRes.data ?? []) as Cria[], incidencias: (incRes.data ?? []) as Incidencia[], todas, tratamientos };
   }, [id]);
 
   const vista = useMemo(() => {
@@ -64,7 +67,7 @@ export function FichaMadre({ id }: { id: number }) {
     );
     const madreBio = madre.madre_id ? todas.find((m) => m.numero_crotal_adulto === madre.madre_id) : undefined;
     const partos = [...agrupar(crias, (c) => c.fecha_nacimiento?.slice(0, 10) ?? "")].sort((a, b) => b[0].localeCompare(a[0]));
-    return { madre, resumen, adultas, hijas, madreBio, partos, alertas: alertasMadre(resumen), prevision: madre.estado === "Activa" ? preverParto(madre, crias, incidencias) : null, todas };
+    return { madre, resumen, adultas, hijas, madreBio, partos, alertas: alertasMadre(resumen), prevision: madre.estado === "Activa" ? preverParto(madre, crias, incidencias) : null, todas, tratamientos: tratamientosDeMadre(madre, datos.tratamientos).sort((a, b) => b.fecha_inicio.localeCompare(a.fecha_inicio)) };
   }, [datos]);
 
   if (error) return <ErrorCarga mensaje={error} onReintentar={recargar} />;
@@ -79,9 +82,10 @@ export function FichaMadre({ id }: { id: number }) {
       </>
     );
 
-  const { madre, resumen: r, adultas, hijas, madreBio, partos, alertas, prevision } = vista;
+  const { madre, resumen: r, adultas, hijas, madreBio, partos, alertas, prevision, tratamientos } = vista;
+  const supresion = supresionEn(tratamientos);
   const activa = madre.estado === "Activa";
-  const sePuedeBorrar = r.crias.length === 0 && r.incidencias.length === 0 && hijas.length === 0;
+  const sePuedeBorrar = r.crias.length === 0 && r.incidencias.length === 0 && hijas.length === 0 && tratamientos.length === 0;
 
   const borrar = async () => {
     setBorrando(true);
@@ -141,6 +145,8 @@ export function FichaMadre({ id }: { id: number }) {
             </div>
           )}
         </Tarjeta>
+
+        {supresion && <AvisoSupresion s={supresion} />}
 
         {prevision && (
           <Aviso
@@ -250,6 +256,31 @@ export function FichaMadre({ id }: { id: number }) {
                   </div>
                   {i.comentarios && <p className="mt-1.5 text-sm text-gray-700">{i.comentarios}</p>}
                 </div>
+              ))}
+            </Lista>
+          )}
+        </Seccion>
+
+        <Seccion
+          titulo={`Tratamientos (${tratamientos.length})`}
+          accion={
+            <Link href={`/tratamientos/nuevo?madre=${madre.id}`} className="text-sm font-medium text-emerald-700 hover:underline">
+              Añadir
+            </Link>
+          }
+        >
+          {tratamientos.length > 0 && (
+            <Lista>
+              {tratamientos.map((t) => (
+                <Link key={t.id} href="/tratamientos" className="block px-4 py-3 hover:bg-gray-50">
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-gray-900">{t.medicamento}</span>
+                    <span className="text-sm text-gray-500">{fmtFecha(t.fecha_inicio)}</span>
+                  </span>
+                  <span className="block text-sm text-gray-500">
+                    {[t.motivo, t.dosis, `carne ${t.supresion_carne} d · leche ${t.supresion_leche} d`].filter(Boolean).join(" · ")}
+                  </span>
+                </Link>
               ))}
             </Lista>
           )}

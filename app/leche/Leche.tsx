@@ -4,19 +4,26 @@ import { ChevronDown, Milk, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { CurvaLeche } from "./CurvaLeche";
 import { BotonConfirmar, Hoja, useAvisos } from "@/components/interactivos";
 import { Aviso, Boton, Campo, Contenido, Encabezado, ErrorCarga, Esqueleto, Fichas, Insignia, Seccion, Segmentado, Tarjeta, Vacio, claseInput } from "@/components/ui";
-import { mensajeError, traerCrias } from "@/lib/datos";
+import { mensajeError, traerCrias, traerMadres } from "@/lib/datos";
 import { fmtFecha, hoyISO, mesAnio, nombreMes, validarFecha } from "@/lib/fechas";
 import { num, plural } from "@/lib/formato";
 import { useCarga, useEstadoSesion } from "@/lib/hooks";
 import { avisoLitros, campanaDe, campanasConLeche, resumirCampana, traerRecogidas, type Recogida, type ResumenLeche } from "@/lib/leche";
 import { db } from "@/lib/supabase/client";
+import type { Madre } from "@/lib/tipos";
+import { animalesEnSupresion, traerTratamientos, type Tratamiento } from "@/lib/tratamientos";
 
 export function Leche({ abrirNueva }: { abrirNueva: boolean }) {
   const avisar = useAvisos();
   const { datos, error, cargando, recargar } = useCarga(async () => {
     const sb = db();
-    const [recogidas, crias] = await Promise.all([traerRecogidas(sb), traerCrias(sb, "id, id_madre_vinculada, fecha_nacimiento")]);
-    return { recogidas, crias };
+    const [recogidas, crias, madres, tratamientos] = await Promise.all([
+      traerRecogidas(sb),
+      traerCrias(sb, "id, id_madre_vinculada, fecha_nacimiento"),
+      traerMadres(sb),
+      traerTratamientos(sb),
+    ]);
+    return { recogidas, crias, madres: madres.filter((m) => m.estado === "Activa"), tratamientos };
   });
   const [campana, setCampana] = useEstadoSesion("leche.campana", "");
   // null = cerrado, "nueva" = formulario vacío, o la recogida que se edita
@@ -65,6 +72,8 @@ export function Leche({ abrirNueva }: { abrirNueva: boolean }) {
             key={editando === "nueva" ? "nueva" : editando.id}
             recogida={editando === "nueva" ? null : editando}
             todas={datos.recogidas}
+            madres={datos.madres}
+            tratamientos={datos.tratamientos}
             onHecho={(mensaje) => {
               setEditando(null);
               avisar(mensaje);
@@ -197,7 +206,7 @@ const SI_NO: { valor: "si" | "no"; etiqueta: string }[] = [
   { valor: "si", etiqueta: "Sí" },
 ];
 
-function FormRecogida({ recogida, todas, onHecho }: { recogida: Recogida | null; todas: Recogida[]; onHecho: (mensaje: string) => void }) {
+function FormRecogida({ recogida, todas, madres, tratamientos, onHecho }: { recogida: Recogida | null; todas: Recogida[]; madres: Madre[]; tratamientos: Tratamiento[]; onHecho: (mensaje: string) => void }) {
   const avisar = useAvisos();
   const [fecha, setFecha] = useState(recogida?.fecha.slice(0, 10) ?? hoyISO());
   const [litros, setLitros] = useState(recogida ? String(recogida.litros).replace(".", ",") : "");
@@ -210,6 +219,10 @@ function FormRecogida({ recogida, todas, onHecho }: { recogida: Recogida | null;
 
   const otras = todas.filter((r) => r.id !== recogida?.id);
   const valor = Number(litros.replace(",", "."));
+  const enSupresion = useMemo(() => {
+    const s = animalesEnSupresion(tratamientos, madres, fecha || hoyISO()).madres;
+    return madres.filter((m) => s.get(m.id)?.leche);
+  }, [tratamientos, madres, fecha]);
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -259,6 +272,15 @@ function FormRecogida({ recogida, todas, onHecho }: { recogida: Recogida | null;
       <Campo etiqueta="Observaciones (opcional)" htmlFor="l-obs">
         <input id="l-obs" className={claseInput} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} placeholder="Ej.: cambio de pienso, sequé 20 ovejas…" />
       </Campo>
+      {enSupresion.length > 0 && (
+        <Aviso tono="rojo" icono={<TriangleAlert className="size-5" />} titulo={`${plural(enSupresion.length, "oveja")} con la leche en supresión`}>
+          {enSupresion
+            .slice(0, 12)
+            .map((m) => `…${m.numero_crotal_adulto.slice(-5)}`)
+            .join(", ")}
+          {enSupresion.length > 12 && ` y ${enSupresion.length - 12} más`}. Su leche no puede ir al tanque.
+        </Aviso>
+      )}
       {duda && (
         <Aviso tono="ambar" titulo="Revisa los litros">
           {duda} Si es correcto, pulsa otra vez.

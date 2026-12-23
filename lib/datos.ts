@@ -68,6 +68,7 @@ export function mensajeError(e: unknown): string {
   const err = e as { message?: string; code?: string } | null;
   const msg = err?.message ?? String(e);
   if (err?.code === "23505") return "Ya existe un registro con ese crotal.";
+  if (err?.code === "23503") return "No se puede borrar: tiene otros datos apuntados, como tratamientos.";
   if (err?.code === "42501" || /row-level security|permission denied/i.test(msg))
     return "No tienes permiso para hacer esto. ¿Has iniciado sesión?";
   if (err?.code === "PGRST204" || /column .* does not exist|Could not find the '.*' column/i.test(msg))

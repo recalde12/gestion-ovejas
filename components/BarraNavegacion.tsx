@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Baby, Euro, House, Milk, Plus, Syringe, Tag, UserPlus } from "lucide-react";
+import { Baby, Euro, House, Milk, Pill, Plus, Syringe, Tag, UserPlus } from "lucide-react";
 import { Hoja } from "./interactivos";
 import { IconoOveja } from "./iconos";
 import { cn } from "@/lib/formato";
@@ -17,7 +17,8 @@ const PESTANAS = [
 
 const ACCIONES = [
   { href: "/partos/nuevo", titulo: "Registrar parto", texto: "Nacimientos de una madre", Icono: Baby, color: "bg-emerald-50 text-emerald-700" },
-  { href: "/incidencias/nueva", titulo: "Nueva incidencia", texto: "Esponjas, vacunas, bajas… a una o varias madres", Icono: Syringe, color: "bg-blue-50 text-blue-700" },
+  { href: "/incidencias/nueva", titulo: "Nueva incidencia", texto: "Esponjas, vacunas, bajas…", Icono: Syringe, color: "bg-blue-50 text-blue-700" },
+  { href: "/tratamientos/nuevo", titulo: "Tratamiento", texto: "Medicamento y días de supresión", Icono: Pill, color: "bg-red-50 text-red-700" },
   { href: "/leche?nueva=1", titulo: "Recogida de leche", texto: "Litros que se lleva el camión", Icono: Milk, color: "bg-sky-50 text-sky-700" },
   { href: "/ventas/nueva", titulo: "Vender corderos", texto: "Venta de un lote a un cliente", Icono: Tag, color: "bg-amber-50 text-amber-700" },
   { href: "/madres/nueva", titulo: "Nueva madre", texto: "Alta de una oveja comprada o fundadora", Icono: UserPlus, color: "bg-violet-50 text-violet-700" },
@@ -31,7 +32,7 @@ export function BarraNavegacion() {
   const [menu, setMenu] = useState(false);
   if (ruta.startsWith("/login")) return null;
 
-  const activa = (href: string) => (href === "/" ? ruta === "/" : ruta === href || ruta.startsWith(`${href}/`));
+  const activa = (href: string) => (href === "/" ? ruta === "/" : ruta === href || ruta.startsWith(`${href}/`) || (href === "/incidencias" && ruta.startsWith("/tratamientos")));
 
   return (
     <>

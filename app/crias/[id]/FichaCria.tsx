@@ -2,13 +2,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { DoorOpen, Gift, HeartCrack, Pencil, Tag, Trash2, Undo2 } from "lucide-react";
+import { DoorOpen, Gift, HeartCrack, Pencil, Pill, Tag, Trash2, Undo2 } from "lucide-react";
 import { Crotal, IconoSexo } from "@/components/Crotal";
+import { AvisoSupresion } from "@/components/Supresion";
 import { IconoOveja } from "@/components/iconos";
 import { BotonConfirmar, Hoja, useAvisos } from "@/components/interactivos";
 import {
   Aviso,
   Boton,
+  BotonEnlace,
   Campo,
   Contenido,
   Detalle,
@@ -29,6 +31,7 @@ import { edadTexto, fmtFecha, hoyISO, validarFecha } from "@/lib/fechas";
 import { cn, eur, nombrePropio } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
 import { db } from "@/lib/supabase/client";
+import { supresionEn, traerTratamientos, type Tratamiento } from "@/lib/tratamientos";
 import type { Cria, Destino, Madre } from "@/lib/tipos";
 
 const OPCIONES: { valor: Destino; titulo: string; texto: string; Icono: typeof Tag; color: string }[] = [
@@ -51,15 +54,16 @@ export function FichaCria({ id }: { id: number }) {
     const { data: cria, error } = await sb.from("crias").select("*").eq("id", id).maybeSingle();
     if (error) throw error;
     if (!cria) return null;
-    const [hermanas, todas, clientes] = await Promise.all([
+    const [hermanas, todas, clientes, tratamientos] = await Promise.all([
       sb.from("crias").select("*").eq("id_madre_vinculada", cria.id_madre_vinculada),
       traerMadres(sb),
       sb.from("crias").select("cliente_venta").not("cliente_venta", "is", null).order("fecha_venta", { ascending: false }).limit(1000),
+      traerTratamientos(sb),
     ]);
     const madre = todas.find((m) => m.id === cria.id_madre_vinculada);
     const adulta = mapaAdultas(todas, (hermanas.data ?? []) as Cria[]).get(cria.id);
     const listaClientes = [...new Set((clientes.data ?? []).map((c) => nombrePropio(c.cliente_venta)).filter(Boolean))];
-    return { cria: cria as Cria, madre, adulta, todas, clientes: listaClientes };
+    return { cria: cria as Cria, madre, adulta, todas, clientes: listaClientes, tratamientos: tratamientos.filter((t) => t.id_cria === cria.id) };
   }, [id]);
 
   if (error) return <ErrorCarga mensaje={error} onReintentar={recargar} />;
@@ -75,6 +79,7 @@ export function FichaCria({ id }: { id: number }) {
     );
 
   const { cria, madre, adulta } = datos;
+  const supresion = supresionEn(datos.tratamientos);
 
   const borrar = async () => {
     setBorrando(true);
@@ -143,6 +148,8 @@ export function FichaCria({ id }: { id: number }) {
           )}
         </Tarjeta>
 
+        {!cria.destino && supresion && <AvisoSupresion s={supresion} />}
+
         {!cria.destino || cambiando ? (
           <Seccion titulo={cria.destino ? "Cambiar destino" : "¿Qué destino tiene?"}>
             <FormDestino
@@ -184,6 +191,12 @@ export function FichaCria({ id }: { id: number }) {
           </div>
         )}
 
+        {!cria.destino && (
+          <BotonEnlace href={`/tratamientos/nuevo?cria=${cria.id}`} variante="secundario" className="w-full" icono={<Pill className="size-4" />}>
+            Apuntar tratamiento{datos.tratamientos.length > 0 && ` (lleva ${datos.tratamientos.length})`}
+          </BotonEnlace>
+        )}
+
         <div className="pt-4">
           <BotonConfirmar onConfirmar={borrar} cargando={borrando} icono={<Trash2 className="size-4" />} className="w-full" confirmar="¿Eliminar la cría? Pulsa otra vez">
             Eliminar cría (registro erróneo)
@@ -207,10 +220,10 @@ export function FichaCria({ id }: { id: number }) {
   );
 }
 
-type DatosFicha = { cria: Cria; madre?: Madre; adulta?: Madre; todas: Madre[]; clientes: string[] };
+type DatosFicha = { cria: Cria; madre?: Madre; adulta?: Madre; todas: Madre[]; clientes: string[]; tratamientos: Tratamiento[] };
 
 function FormDestino({ datos, onHecho, onCancelar }: { datos: DatosFicha; onHecho: (msg: string) => void; onCancelar?: () => void }) {
-  const { cria, madre, adulta, todas, clientes } = datos;
+  const { cria, madre, adulta, todas, clientes, tratamientos } = datos;
   const [destino, setDestino] = useState<Destino | null>(null);
   const [cliente, setCliente] = useState("");
   const [precio, setPrecio] = useState("");
@@ -220,6 +233,9 @@ function FormDestino({ datos, onHecho, onCancelar }: { datos: DatosFicha; onHech
   const [errores, setErrores] = useState<Record<string, string | null>>({});
   const [guardando, setGuardando] = useState(false);
   const avisar = useAvisos();
+
+  const plazo = supresionEn(tratamientos, fechaVenta || hoyISO());
+  const bloqueo = plazo?.carne ? plazo : null;
 
   const opciones = useMemo(() => OPCIONES.filter((o) => o.valor !== cria.destino), [cria.destino]);
 
@@ -324,6 +340,12 @@ function FormDestino({ datos, onHecho, onCancelar }: { datos: DatosFicha; onHech
       {cria.destino === "Recria" && adulta && destino && (
         <Aviso tono="ambar">
           La ficha de madre adulta <strong>{adulta.numero_crotal_adulto}</strong> seguirá existiendo. Si fue un error, bórrala o dale de baja desde su ficha.
+        </Aviso>
+      )}
+
+      {destino === "Venta" && bloqueo && (
+        <Aviso tono="rojo" titulo="En supresión: no puede ir a matadero">
+          Tiene {bloqueo.medicamentos.join(" y ")} y no queda libre hasta el {fmtFecha(bloqueo.carne)}. Véndela solo si es para vida.
         </Aviso>
       )}
 

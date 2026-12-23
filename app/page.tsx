@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Baby, CalendarDays, ChartColumn, ChevronRight, ClipboardList, Milk, Syringe, Tag, TriangleAlert, Trophy } from "lucide-react";
+import { Baby, CalendarDays, ChartColumn, ChevronRight, ClipboardList, Milk, Pill, Syringe, Tag, TriangleAlert, Trophy } from "lucide-react";
 import { BotonSalir } from "@/components/BotonSalir";
 import { IconoOveja } from "@/components/iconos";
 import { Aviso, Contenido, Dato, Encabezado, Lista, Seccion } from "@/components/ui";
@@ -12,17 +12,19 @@ import { campanasConLeche, resumirCampana, traerRecogidas } from "@/lib/leche";
 import { calendarioPartos } from "@/lib/reproduccion";
 import { detectarProblemas } from "@/lib/revision";
 import { dbServidor } from "@/lib/supabase/server";
+import { animalesEnSupresion, traerTratamientos } from "@/lib/tratamientos";
 
 export const dynamic = "force-dynamic";
 
 export default async function Inicio() {
   const sb = await dbServidor();
   // madres con "*" para recoger cria_origen_id solo si ya se aplicó 01_esquema_mejoras.sql
-  const [madres, crias, incidencias, recogidas] = await Promise.all([
+  const [madres, crias, incidencias, recogidas, tratamientos] = await Promise.all([
     traerMadres(sb, "*"),
     traerCrias(sb, "id, crotal_nacimiento, fecha_nacimiento, destino, precio_venta, fecha_venta, id_madre_vinculada, sexo"),
     traerIncidencias(sb, "id, fecha_incidencia, id_madre_vinculada, tipo_incidencia"),
     traerRecogidas(sb),
+    traerTratamientos(sb),
   ]);
   const leche = resumirCampana(recogidas, crias, campanasConLeche(recogidas)[0] ?? "");
 
@@ -54,7 +56,19 @@ export default async function Inicio() {
   const fechaTexto = new Date().toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Madrid" });
   const fechaLarga = fechaTexto.charAt(0).toUpperCase() + fechaTexto.slice(1);
 
+  const supresion = animalesEnSupresion(tratamientos, activas, hoy);
+  const sinLeche = [...supresion.madres.values()].filter((s) => s.leche).length;
+  const enFincaIds = new Set(enFinca.map((c) => c.id));
+  const sinCarne = [...supresion.madres.values()].filter((s) => s.carne).length + [...supresion.crias].filter(([id, s]) => s.carne && enFincaIds.has(id)).length;
+
   const avisos = [
+    (sinLeche > 0 || sinCarne > 0) && {
+      href: "/tratamientos",
+      icono: <Pill className="size-5" />,
+      texto: sinLeche > 0 ? `${plural(sinLeche, "oveja")} con la leche en supresión` : `${plural(sinCarne, "animal", "animales")} en supresión`,
+      detalle: sinLeche > 0 ? "Su leche no puede ir al tanque" : "No pueden ir a matadero todavía",
+      tono: "text-red-700 bg-red-50",
+    },
     aPunto.length > 0 && {
       href: "/calendario?vista=fecha",
       icono: <CalendarDays className="size-5" />,

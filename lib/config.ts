@@ -36,7 +36,6 @@ export const TIPOS_INCIDENCIA = [
   "PREÑADA",
   "VACÍA",
   "VACUNA",
-  "TRATAMIENTO",
   "MAMIA",
   "COJERA",
   "SECA",

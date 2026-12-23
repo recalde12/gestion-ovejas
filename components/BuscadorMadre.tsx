@@ -31,7 +31,7 @@ export function BuscadorMadre({
 }) {
   const [busqueda, setBusqueda] = useState("");
   const { datos: madres = [], cargando } = useCarga(() =>
-    traerMadres(db(), "id, numero_crotal_adulto, estado, raza, fecha_nacimiento, madre_id, fecha_alta"),
+    traerMadres(db(), "id, numero_crotal_adulto, estado, raza, fecha_nacimiento, madre_id, fecha_alta, cria_origen_id"),
   );
 
   // Preselección (p. ej. al venir desde la ficha de una madre)

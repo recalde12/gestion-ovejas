@@ -3,7 +3,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { SelectorCrias } from "@/components/SelectorCrias";
 import { useAvisos } from "@/components/interactivos";
+import { TriangleAlert } from "lucide-react";
 import {
+  Aviso,
   Boton,
   Campo,
   Contenido,
@@ -17,9 +19,10 @@ import {
 import { CLAVE_SELECCION_VENTA } from "@/lib/config";
 import { apuntarDiario, enLotes, mensajeError, traerCriasEnFinca } from "@/lib/datos";
 import { fmtFecha, hoyISO, validarFecha } from "@/lib/fechas";
-import { cn, eur, nombrePropio } from "@/lib/formato";
+import { cn, eur, nombrePropio, plural } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
 import { db } from "@/lib/supabase/client";
+import { animalesEnSupresion, traerTratamientos } from "@/lib/tratamientos";
 
 type Modo = "cabeza" | "total";
 
@@ -37,8 +40,9 @@ export default function VentaLote() {
   const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
   const { datos, error, cargando, recargar } = useCarga(async () => {
     const sb = db();
-    const [crias, clientes] = await Promise.all([
+    const [crias, tratamientos, clientes] = await Promise.all([
       traerCriasEnFinca(sb),
+      traerTratamientos(sb),
       sb.from("crias").select("cliente_venta").not("cliente_venta", "is", null).order("fecha_venta", { ascending: false }).limit(1000),
     ]);
     // Crías ya marcadas en "Dar salida"
@@ -48,7 +52,7 @@ export default function VentaLote() {
       const ids = new Set(JSON.parse(marcadas) as number[]);
       setSeleccion(new Set(crias.filter((c) => ids.has(c.id)).map((c) => c.id)));
     }
-    return { crias, clientes: [...new Set((clientes.data ?? []).map((c) => nombrePropio(c.cliente_venta)).filter(Boolean))] };
+    return { crias, tratamientos, clientes: [...new Set((clientes.data ?? []).map((c) => nombrePropio(c.cliente_venta)).filter(Boolean))] };
   });
 
   const [cliente, setCliente] = useState("");
@@ -64,6 +68,12 @@ export default function VentaLote() {
   const total = modo === "cabeza" ? valor * n : valor;
   const porCabeza = n ? total / n : 0;
 
+  // Crías con carne en supresión el día de la venta
+  const supresion = useMemo(() => animalesEnSupresion(datos?.tratamientos ?? [], [], fecha || hoyISO()).crias, [datos, fecha]);
+  const bloqueadas = crias.filter((c) => seleccion.has(c.id) && supresion.get(c.id)?.carne);
+  const claveBloqueo = `${fecha}|${bloqueadas.map((c) => c.id).join()}`;
+  const [aceptado, setAceptado] = useState("");
+
   const vender = async () => {
     const elegidas = crias.filter((c) => seleccion.has(c.id));
     const masJoven = elegidas.map((c) => c.fecha_nacimiento).sort().at(-1);
@@ -75,6 +85,12 @@ export default function VentaLote() {
     };
     setErrores(err);
     if (Object.values(err).some(Boolean)) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    if (bloqueadas.length > 0 && aceptado !== claveBloqueo) {
+      setAceptado(claveBloqueo); // hay que pulsar otra vez para venderlas igualmente
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
@@ -118,6 +134,15 @@ export default function VentaLote() {
         <Esqueleto filas={6} />
       ) : (
         <Contenido className="pb-24">
+          {bloqueadas.length > 0 && (
+            <Aviso tono="rojo" icono={<TriangleAlert className="size-5" />} titulo={`${plural(bloqueadas.length, "cría")} en supresión: no ${bloqueadas.length === 1 ? "puede" : "pueden"} ir a matadero`}>
+              <p>{bloqueadas.map((c) => `${c.crotal_nacimiento} (libre el ${fmtFecha(supresion.get(c.id)?.carne)})`).join(", ")}</p>
+              <button type="button" className="mt-1 font-semibold underline" onClick={() => setSeleccion(new Set([...seleccion].filter((id) => !supresion.get(id)?.carne)))}>
+                Quitarlas de la venta
+              </button>
+              {aceptado === claveBloqueo && <p className="mt-2 font-semibold">Si las vendes para vida, pulsa otra vez en Vender.</p>}
+            </Aviso>
+          )}
           <Tarjeta className="space-y-4 p-4">
             <Campo etiqueta="Cliente" htmlFor="v-cliente" error={errores.cliente}>
               <input id="v-cliente" className={claseInput} list="v-clientes" value={cliente} onChange={(e) => setCliente(e.target.value)} aria-invalid={!!errores.cliente} />
@@ -146,7 +171,7 @@ export default function VentaLote() {
             </Campo>
           </Tarjeta>
 
-          <SelectorCrias crias={crias} seleccion={seleccion} onCambio={setSeleccion} error={errores.seleccion} />
+          <SelectorCrias crias={crias} seleccion={seleccion} onCambio={setSeleccion} error={errores.seleccion} marcas={new Map([...supresion].filter(([, s]) => s.carne).map(([id]) => [id, "En supresión"]))} />
         </Contenido>
       )}
 

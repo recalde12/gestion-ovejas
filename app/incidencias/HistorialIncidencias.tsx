@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, SlidersHorizontal, Syringe, Trash2 } from "lucide-react";
+import { Pill, Plus, SlidersHorizontal, Syringe, Trash2 } from "lucide-react";
 import { Crotal } from "@/components/Crotal";
 import { BotonConfirmar, Hoja, useAvisos } from "@/components/interactivos";
 import {
@@ -88,12 +88,17 @@ export function HistorialIncidencias({ busquedaInicial, editarInicial }: { busqu
   return (
     <>
       <Encabezado
-        titulo="Sanidad e incidencias"
+        titulo="Sanidad"
         subtitulo={cargando ? "Cargando…" : `${filtradas.length} registros`}
         acciones={
-          <BotonEnlace href="/incidencias/nueva" variante="fantasma" tam="sm" icono={<Plus className="size-4" />}>
-            Nueva
-          </BotonEnlace>
+          <>
+            <BotonEnlace href="/tratamientos" variante="fantasma" tam="sm" icono={<Pill className="size-4" />}>
+              Tratamientos
+            </BotonEnlace>
+            <BotonEnlace href="/incidencias/nueva" variante="fantasma" tam="sm" icono={<Plus className="size-4" />}>
+              Nueva
+            </BotonEnlace>
+          </>
         }
       />
       {cargando ? (
