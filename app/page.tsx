@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Baby, CalendarDays, ChartColumn, ChevronRight, ClipboardList, Syringe, Tag, TriangleAlert, Trophy } from "lucide-react";
+import { Baby, CalendarDays, ChartColumn, ChevronRight, ClipboardList, Milk, Syringe, Tag, TriangleAlert, Trophy } from "lucide-react";
 import { BotonSalir } from "@/components/BotonSalir";
 import { IconoOveja } from "@/components/iconos";
 import { Aviso, Contenido, Dato, Encabezado, Lista, Seccion } from "@/components/ui";
@@ -8,6 +8,7 @@ import { traerCrias, traerIncidencias, traerMadres } from "@/lib/datos";
 import { estadisticasAnio } from "@/lib/estadisticas";
 import { diasEntre, edadAnios, fmtFecha, hoyISO, nombreMes, sumarDias } from "@/lib/fechas";
 import { cn, eur, num, plural } from "@/lib/formato";
+import { campanasConLeche, resumirCampana, traerRecogidas } from "@/lib/leche";
 import { calendarioPartos } from "@/lib/reproduccion";
 import { detectarProblemas } from "@/lib/revision";
 import { dbServidor } from "@/lib/supabase/server";
@@ -17,11 +18,13 @@ export const dynamic = "force-dynamic";
 export default async function Inicio() {
   const sb = await dbServidor();
   // madres con "*" para recoger cria_origen_id solo si ya se aplicó 01_esquema_mejoras.sql
-  const [madres, crias, incidencias] = await Promise.all([
+  const [madres, crias, incidencias, recogidas] = await Promise.all([
     traerMadres(sb, "*"),
     traerCrias(sb, "id, crotal_nacimiento, fecha_nacimiento, destino, precio_venta, fecha_venta, id_madre_vinculada, sexo"),
     traerIncidencias(sb, "id, fecha_incidencia, id_madre_vinculada, tipo_incidencia"),
+    traerRecogidas(sb),
   ]);
+  const leche = resumirCampana(recogidas, crias, campanasConLeche(recogidas)[0] ?? "");
 
   const hoy = hoyISO();
   const anio = hoy.slice(0, 4);
@@ -185,6 +188,18 @@ export default async function Inicio() {
 
         <Seccion titulo="Análisis">
           <Lista>
+            <Link href="/leche" className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+              <span className="grid size-10 place-items-center rounded-xl bg-sky-50 text-sky-700">
+                <Milk className="size-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block font-medium">Leche</span>
+                <span className="block text-sm text-gray-500">
+                  {leche ? `${num(leche.total)} litros en la campaña ${leche.campana}` : "Apunta los litros de cada recogida"}
+                </span>
+              </span>
+              <ChevronRight className="size-5 text-gray-300" />
+            </Link>
             <Link href="/calendario?vista=fecha" className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
               <span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
                 <CalendarDays className="size-5" />
