@@ -1,4 +1,4 @@
-import type { Tono } from "./config";
+import { etiquetaDestino, type Tono } from "./config";
 import { crotalRaro, normalizarCrotal } from "./crotal";
 import { mapaAdultas } from "./estadisticas";
 import { FECHA_MINIMA, diasEntre, esFechaValida, fmtFecha, hoyISO } from "./fechas";
@@ -32,6 +32,12 @@ export function detectarProblemas(madres: Madre[], crias: Cria[], incidencias: I
     else if (normalizarCrotal(m.numero_crotal_adulto).length < 4)
       p.push({ clave: `co-m-${m.id}`, grupo: "Crotales demasiado cortos", tono: "ambar", texto: `Madre con crotal "${m.numero_crotal_adulto}" (${m.estado})`, enlaces: [fichaMadre(m)] });
   }
+  // Los crotales oficiales son ES + 12 cifras (los antiguos, sin ES, no se comprueban)
+  for (const m of madres) {
+    const cifras = /^ES(\d+)$/.exec(normalizarCrotal(m.numero_crotal_adulto))?.[1].length;
+    if (cifras !== undefined && cifras !== 12)
+      p.push({ clave: `ci-m-${m.id}`, grupo: "Crotales con cifras de más o de menos", tono: "ambar", texto: `Madre ${m.numero_crotal_adulto}: tiene ${cifras} cifras y deberían ser 12`, enlaces: [fichaMadre(m)] });
+  }
   for (const c of crias) {
     if (crotalRaro(c.crotal_nacimiento))
       p.push({ clave: `cr-c-${c.id}`, grupo: "Crotales con caracteres raros", tono: "ambar", texto: `Cría "${c.crotal_nacimiento}" debería ser ${normalizarCrotal(c.crotal_nacimiento)}`, enlaces: [fichaCria(c)] });
@@ -46,6 +52,24 @@ export function detectarProblemas(madres: Madre[], crias: Cria[], incidencias: I
   for (const [k, lista] of porCrotal) {
     if (lista.length > 1)
       p.push({ clave: `dup-${k}`, grupo: "Madres posiblemente duplicadas", tono: "rojo", texto: `${lista.length} fichas para el crotal ${k}`, enlaces: lista.map(fichaMadre) });
+  }
+
+  // El crotal corto de las crías se reutiliza cada año, pero no dentro del mismo año
+  const criasPorCrotal = new Map<string, Cria[]>();
+  for (const c of crias) {
+    const k = normalizarCrotal(c.crotal_nacimiento);
+    if (k && c.fecha_nacimiento) criasPorCrotal.set(`${k}|${c.fecha_nacimiento.slice(0, 4)}`, [...(criasPorCrotal.get(`${k}|${c.fecha_nacimiento.slice(0, 4)}`) ?? []), c]);
+  }
+  for (const [k, lista] of criasPorCrotal) {
+    if (lista.length < 2) continue;
+    const [crotal, anio] = k.split("|");
+    p.push({
+      clave: `dup-c-${k}`,
+      grupo: "Crías con el mismo crotal",
+      tono: "ambar",
+      texto: `Crotal ${crotal} repetido en ${anio}`,
+      enlaces: lista.map((c) => ({ texto: `${fmtFecha(c.fecha_nacimiento).slice(0, 5)} · ${etiquetaDestino(c.destino)}`, href: `/crias/${c.id}` })),
+    });
   }
 
   // Fechas
