@@ -1,7 +1,7 @@
 import { etiquetaDestino, type Tono } from "./config";
 import { crotalRaro, normalizarCrotal } from "./crotal";
-import { mapaAdultas } from "./estadisticas";
-import { FECHA_MINIMA, diasEntre, esFechaValida, fmtFecha, hoyISO } from "./fechas";
+import { agrupar, mapaAdultas } from "./estadisticas";
+import { FECHA_MINIMA, anioDe, diasEntre, esFechaValida, fmtFecha, hoyISO } from "./fechas";
 import type { Cria, Incidencia, Madre } from "./tipos";
 
 export type Problema = {
@@ -108,9 +108,16 @@ export function detectarProblemas(madres: Madre[], crias: Cria[], incidencias: I
 
   // Recrías sin ficha de adulta
   const adultas = mapaAdultas(madres, crias);
-  for (const c of crias)
-    if (c.destino === "Recria" && !adultas.has(c.id))
+  const sinFicha = agrupar(crias.filter((c) => c.destino === "Recria" && !adultas.has(c.id)), (c) => anioDe(c.fecha_nacimiento));
+  for (const [anio, lista] of sinFicha) {
+    // Muchas de golpe: vienen de "Dar salida" en grupo y no tiene sentido listarlas una a una
+    if (lista.length > 10) {
+      p.push({ clave: `ra-${anio}`, grupo: "Recrías sin ficha de madre", tono: "gris", texto: `${lista.length} crías de ${anio} se quedaron de madres, sin saber qué ficha es la de cada una`, enlaces: [{ texto: "Ver recrías", href: "/crias?destino=Recria" }] });
+      continue;
+    }
+    for (const c of lista)
       p.push({ clave: `ra-${c.id}`, grupo: "Recrías sin ficha de madre", tono: "gris", texto: `Cría ${c.crotal_nacimiento} pasó a recría pero no se encuentra su ficha de adulta`, enlaces: [fichaCria(c)] });
+  }
 
   return p;
 }

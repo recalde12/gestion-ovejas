@@ -1,12 +1,10 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Baby, Check } from "lucide-react";
-import { Crotal, IconoSexo } from "@/components/Crotal";
+import { SelectorCrias } from "@/components/SelectorCrias";
 import { useAvisos } from "@/components/interactivos";
 import {
   Boton,
-  Buscador,
   Campo,
   Contenido,
   Encabezado,
@@ -14,16 +12,14 @@ import {
   Esqueleto,
   Segmentado,
   Tarjeta,
-  Vacio,
   claseInput,
 } from "@/components/ui";
-import { coincideCrotal, normalizarCrotal } from "@/lib/crotal";
-import { apuntarDiario, mensajeError, traerMadres, traerTodo } from "@/lib/datos";
-import { edadTexto, fmtFecha, hoyISO, validarFecha } from "@/lib/fechas";
+import { CLAVE_SELECCION_VENTA } from "@/lib/config";
+import { apuntarDiario, enLotes, mensajeError, traerCriasEnFinca } from "@/lib/datos";
+import { fmtFecha, hoyISO, validarFecha } from "@/lib/fechas";
 import { cn, eur, nombrePropio } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
 import { db } from "@/lib/supabase/client";
-import type { Cria } from "@/lib/tipos";
 
 type Modo = "cabeza" | "total";
 
@@ -38,25 +34,23 @@ function repartir(total: number, n: number) {
 export default function VentaLote() {
   const router = useRouter();
   const avisar = useAvisos();
+  const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
   const { datos, error, cargando, recargar } = useCarga(async () => {
     const sb = db();
-    const [enFinca, madres, clientes] = await Promise.all([
-      traerTodo<Cria>((d, h) => sb.from("crias").select("*").is("destino", null).order("id").range(d, h) as unknown as PromiseLike<{ data: Cria[] | null; error: null }>),
-      traerMadres(sb, "id, numero_crotal_adulto"),
+    const [crias, clientes] = await Promise.all([
+      traerCriasEnFinca(sb),
       sb.from("crias").select("cliente_venta").not("cliente_venta", "is", null).order("fecha_venta", { ascending: false }).limit(1000),
     ]);
-    const porId = new Map(madres.map((m) => [m.id, m.numero_crotal_adulto]));
-    return {
-      crias: enFinca
-        .map((c) => ({ ...c, crotalMadre: porId.get(c.id_madre_vinculada) ?? "" }))
-        .sort((a, b) => (a.fecha_nacimiento ?? "").localeCompare(b.fecha_nacimiento ?? "")),
-      clientes: [...new Set((clientes.data ?? []).map((c) => nombrePropio(c.cliente_venta)).filter(Boolean))],
-    };
+    // Crías ya marcadas en "Dar salida"
+    const marcadas = sessionStorage.getItem(CLAVE_SELECCION_VENTA);
+    if (marcadas) {
+      sessionStorage.removeItem(CLAVE_SELECCION_VENTA);
+      const ids = new Set(JSON.parse(marcadas) as number[]);
+      setSeleccion(new Set(crias.filter((c) => ids.has(c.id)).map((c) => c.id)));
+    }
+    return { crias, clientes: [...new Set((clientes.data ?? []).map((c) => nombrePropio(c.cliente_venta)).filter(Boolean))] };
   });
 
-  const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
-  const [busqueda, setBusqueda] = useState("");
-  const [sexo, setSexo] = useState<"TODOS" | "MACHO" | "HEMBRA">("TODOS");
   const [cliente, setCliente] = useState("");
   const [fecha, setFecha] = useState(hoyISO());
   const [modo, setModo] = useState<Modo>("cabeza");
@@ -65,27 +59,10 @@ export default function VentaLote() {
   const [guardando, setGuardando] = useState(false);
 
   const crias = useMemo(() => datos?.crias ?? [], [datos]);
-  const visibles = useMemo(() => {
-    const q = normalizarCrotal(busqueda);
-    return crias.filter(
-      (c) =>
-        (sexo === "TODOS" || c.sexo?.toUpperCase() === sexo) &&
-        (!q || coincideCrotal(c.crotal_nacimiento, q) || coincideCrotal(c.crotalMadre, q)),
-    );
-  }, [crias, busqueda, sexo]);
-
   const n = seleccion.size;
   const valor = Number(importe.replace(",", ".")) || 0;
   const total = modo === "cabeza" ? valor * n : valor;
   const porCabeza = n ? total / n : 0;
-
-  const alternar = (id: number) =>
-    setSeleccion((s) => {
-      const nueva = new Set(s);
-      if (nueva.has(id)) nueva.delete(id);
-      else nueva.add(id);
-      return nueva;
-    });
 
   const vender = async () => {
     const elegidas = crias.filter((c) => seleccion.has(c.id));
@@ -111,11 +88,11 @@ export default function VentaLote() {
     elegidas.forEach((c, i) => porPrecio.set(precios[i], [...(porPrecio.get(precios[i]) ?? []), c.id]));
     try {
       for (const [precio, ids] of porPrecio) {
-        for (let i = 0; i < ids.length; i += 300) {
+        for (const lote of enLotes(ids)) {
           const { error } = await sb
             .from("crias")
             .update({ destino: "Venta", cliente_venta: nombre, precio_venta: precio, fecha_venta: fecha })
-            .in("id", ids.slice(i, i + 300))
+            .in("id", lote)
             .is("destino", null); // por si alguien la gestionó mientras tanto
           if (error) throw error;
         }
@@ -169,64 +146,7 @@ export default function VentaLote() {
             </Campo>
           </Tarjeta>
 
-          <div className="space-y-3">
-            <div className="flex items-end justify-between px-1">
-              <p className="text-sm font-semibold text-gray-700">
-                Crías en finca <span className="font-normal text-gray-500">({crias.length})</span>
-              </p>
-              <div className="flex gap-3 text-sm font-medium">
-                <button type="button" className="text-emerald-700 hover:underline" onClick={() => setSeleccion(new Set([...seleccion, ...visibles.map((c) => c.id)]))}>
-                  Marcar visibles
-                </button>
-                {n > 0 && (
-                  <button type="button" className="text-gray-600 hover:underline" onClick={() => setSeleccion(new Set())}>
-                    Desmarcar
-                  </button>
-                )}
-              </div>
-            </div>
-            {errores.seleccion && <p className="px-1 text-sm text-red-600">{errores.seleccion}</p>}
-            <Buscador valor={busqueda} onCambio={setBusqueda} placeholder="Crotal de la cría o de la madre" />
-            <Segmentado
-              valor={sexo}
-              onCambio={setSexo}
-              opciones={[
-                { valor: "TODOS", etiqueta: "Todas" },
-                { valor: "MACHO", etiqueta: <><IconoSexo sexo="Macho" /> Machos</> },
-                { valor: "HEMBRA", etiqueta: <><IconoSexo sexo="Hembra" /> Hembras</> },
-              ]}
-            />
-            {visibles.length === 0 ? (
-              <Vacio icono={<Baby className="size-10" />} titulo="No hay crías en finca con estos filtros" />
-            ) : (
-              <Tarjeta className="divide-y divide-gray-100 overflow-hidden">
-                {visibles.map((c) => {
-                  const marcada = seleccion.has(c.id);
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={marcada}
-                      onClick={() => alternar(c.id)}
-                      className={cn("flex w-full items-center gap-3 px-4 py-3 text-left", marcada ? "bg-emerald-50" : "hover:bg-gray-50")}
-                    >
-                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2", marcada ? "border-emerald-700 bg-emerald-700 text-white" : "border-gray-300 bg-white")}>
-                        {marcada && <Check className="size-4" />}
-                      </span>
-                      <IconoSexo sexo={c.sexo} />
-                      <span className="min-w-0 flex-1">
-                        <Crotal valor={c.crotal_nacimiento} tam="sm" />
-                        <span className="block text-sm text-gray-500">
-                          {edadTexto(c.fecha_nacimiento)} · de …{c.crotalMadre.slice(-5)}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </Tarjeta>
-            )}
-          </div>
+          <SelectorCrias crias={crias} seleccion={seleccion} onCambio={setSeleccion} error={errores.seleccion} />
         </Contenido>
       )}
 

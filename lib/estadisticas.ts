@@ -22,6 +22,8 @@ export type ResumenMadre = {
   recrias: number;
   bajas: number;
   enFinca: number;
+  /** Regaladas o que ya no están sin saber por qué. */
+  otras: number;
   valorRecria: number;
   totalGenerado: number;
   /** % de crías que no han muerto (null si no tiene crías). */
@@ -39,6 +41,7 @@ export function resumirMadre(madre: Madre, crias: Cria[], incidencias: Incidenci
   let recrias = 0;
   let bajas = 0;
   let enFinca = 0;
+  let otras = 0;
   for (const c of crias) {
     if (c.destino === "Venta") {
       vendidas++;
@@ -46,6 +49,7 @@ export function resumirMadre(madre: Madre, crias: Cria[], incidencias: Incidenci
     } else if (c.destino === "Recria") recrias++;
     else if (c.destino === "Baja") bajas++;
     else if (!c.destino) enFinca++;
+    else otras++;
   }
   const valorRecria = recrias * VALOR_RECRIA_EUROS;
   const ordenadas = [...incidencias].sort((a, b) => (b.fecha_incidencia ?? "").localeCompare(a.fecha_incidencia ?? ""));
@@ -60,6 +64,7 @@ export function resumirMadre(madre: Madre, crias: Cria[], incidencias: Incidenci
     recrias,
     bajas,
     enFinca,
+    otras,
     valorRecria,
     totalGenerado: ingresos + valorRecria,
     supervivencia: crias.length ? Math.round(((crias.length - bajas) / crias.length) * 100) : null,

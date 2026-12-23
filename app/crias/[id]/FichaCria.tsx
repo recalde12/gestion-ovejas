@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Gift, HeartCrack, Pencil, Tag, Trash2, Undo2 } from "lucide-react";
+import { DoorOpen, Gift, HeartCrack, Pencil, Tag, Trash2, Undo2 } from "lucide-react";
 import { Crotal, IconoSexo } from "@/components/Crotal";
 import { IconoOveja } from "@/components/iconos";
 import { BotonConfirmar, Hoja, useAvisos } from "@/components/interactivos";
@@ -36,6 +36,7 @@ const OPCIONES: { valor: Destino; titulo: string; texto: string; Icono: typeof T
   { valor: "Recria", titulo: "Recría", texto: "Se queda como madre", Icono: IconoOveja as unknown as typeof Tag, color: "text-violet-700 bg-violet-50" },
   { valor: "Regalo", titulo: "Regalo", texto: "Sale sin cobrar", Icono: Gift, color: "text-amber-700 bg-amber-50" },
   { valor: "Baja", titulo: "Baja", texto: "Muerte", Icono: HeartCrack, color: "text-red-700 bg-red-50" },
+  { valor: "Salida", titulo: "Ya no está", texto: "No se sabe qué pasó", Icono: DoorOpen, color: "text-gray-700 bg-gray-100" },
 ];
 
 export function FichaCria({ id }: { id: number }) {

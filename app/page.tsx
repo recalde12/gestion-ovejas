@@ -67,10 +67,10 @@ export default async function Inicio() {
       tono: "text-emerald-700 bg-emerald-50",
     },
     pendientes.length > 0 && {
-      href: "/crias?destino=FINCA",
+      href: "/crias/salida",
       icono: <Baby className="size-5" />,
       texto: `${pendientes.length} crías en finca con más de ${DIAS_CRIA_PENDIENTE} días`,
-      detalle: "Asígnales destino: venta, recría, regalo o baja",
+      detalle: "Dales salida por grupos: venta, recría, baja…",
       tono: "text-sky-700 bg-sky-50",
     },
     desvieje.length > 0 && {

@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Baby, SlidersHorizontal, Tag } from "lucide-react";
+import { Baby, DoorOpen, SlidersHorizontal, Tag } from "lucide-react";
 import { Crotal, IconoSexo } from "@/components/Crotal";
 import { Hoja } from "@/components/interactivos";
 import {
@@ -30,7 +30,7 @@ import { useCarga, useEstadoSesion } from "@/lib/hooks";
 import { db } from "@/lib/supabase/client";
 import type { Cria, Madre } from "@/lib/tipos";
 
-export type FiltroDestino = "TODAS" | "FINCA" | "Venta" | "Recria" | "Regalo" | "Baja";
+export type FiltroDestino = "TODAS" | "FINCA" | "Venta" | "Recria" | "Regalo" | "Baja" | "Salida";
 type Sexo = "TODOS" | "HEMBRA" | "MACHO";
 const POR_PAGINA = 100;
 
@@ -89,9 +89,14 @@ export function CensoCrias({ destinoInicial }: { destinoInicial?: FiltroDestino 
         titulo="Crías"
         subtitulo={cargando ? "Cargando…" : `${filtradas.length} de ${lista.length}`}
         acciones={
-          <BotonEnlace href="/ventas/nueva" variante="fantasma" tam="sm" icono={<Tag className="size-4" />}>
-            Vender
-          </BotonEnlace>
+          <>
+            <BotonEnlace href="/crias/salida" variante="fantasma" tam="sm" icono={<DoorOpen className="size-4" />}>
+              Dar salida
+            </BotonEnlace>
+            <BotonEnlace href="/ventas/nueva" variante="fantasma" tam="sm" icono={<Tag className="size-4" />}>
+              Vender
+            </BotonEnlace>
+          </>
         }
       />
       {cargando ? (
@@ -106,7 +111,7 @@ export function CensoCrias({ destinoInicial }: { destinoInicial?: FiltroDestino 
               setDestino(v);
               setVisibles(POR_PAGINA);
             }}
-            opciones={(["TODAS", "FINCA", "Venta", "Recria", "Regalo", "Baja"] as FiltroDestino[]).map((d) => ({
+            opciones={(["TODAS", "FINCA", "Venta", "Recria", "Regalo", "Baja", "Salida"] as FiltroDestino[]).map((d) => ({
               valor: d,
               etiqueta: d === "TODAS" ? "Todas" : d === "FINCA" ? "En finca" : etiquetaDestino(d),
               cuenta: cuenta(d),

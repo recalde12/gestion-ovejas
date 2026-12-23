@@ -18,12 +18,16 @@ export const DESTINOS: { valor: Destino; etiqueta: string }[] = [
   { valor: "Recria", etiqueta: "Recría" },
   { valor: "Regalo", etiqueta: "Regalo" },
   { valor: "Baja", etiqueta: "Baja" },
+  { valor: "Salida", etiqueta: "Ya no está" },
 ];
 
 export function etiquetaDestino(d: string | null | undefined) {
   if (!d) return "En finca";
   return DESTINOS.find((x) => x.valor === d)?.etiqueta ?? d;
 }
+
+/** Dónde se guardan las crías marcadas al pasar de "Dar salida" a "Vender". */
+export const CLAVE_SELECCION_VENTA = "ventas.seleccion";
 
 /** Tipos de incidencia que se ofrecen al registrar (se añaden los que ya existan en la BBDD). */
 export const TIPOS_INCIDENCIA = [
@@ -78,6 +82,8 @@ export function tonoDestino(d: string | null | undefined): Tono {
       return "verde";
     case "Recria":
       return "violeta";
+    case "Salida":
+      return "gris";
     case "Regalo":
       return "ambar";
     case "Baja":

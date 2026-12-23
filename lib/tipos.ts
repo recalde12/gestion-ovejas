@@ -15,7 +15,8 @@ export type Madre = {
   cria_origen_id?: number | null;
 };
 
-export type Destino = "Venta" | "Recria" | "Regalo" | "Baja";
+/** "Salida": ya no está en la finca y no se sabe qué fue de ella. */
+export type Destino = "Venta" | "Recria" | "Regalo" | "Baja" | "Salida";
 
 export type Cria = {
   id: number;

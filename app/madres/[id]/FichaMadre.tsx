@@ -162,6 +162,7 @@ export function FichaMadre({ id }: { id: number }) {
         {r.crias.length > 0 && (
           <p className="-mt-2 px-1 text-center text-xs text-gray-500">
             {r.vendidas} vendidas · {r.recrias} a recría · {r.bajas} bajas · {r.enFinca} en finca
+            {r.otras > 0 && ` · ${r.otras} otras salidas`}
             {r.supervivencia !== null && ` · ${r.supervivencia}% supervivencia`}
           </p>
         )}
