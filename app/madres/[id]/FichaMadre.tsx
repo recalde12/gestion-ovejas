@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Baby, ChevronRight, Pencil, Syringe, Trash2 } from "lucide-react";
+import { Baby, CalendarDays, ChevronRight, Pencil, Syringe, Trash2 } from "lucide-react";
 import { Crotal, IconoSexo } from "@/components/Crotal";
 import { BotonConfirmar, Hoja, useAvisos } from "@/components/interactivos";
 import {
@@ -29,6 +29,7 @@ import { agrupar, alertasMadre, mapaAdultas, resumirMadre } from "@/lib/estadist
 import { edadTexto, fmtFecha, hoyISO, validarFecha } from "@/lib/fechas";
 import { eur } from "@/lib/formato";
 import { useCarga } from "@/lib/hooks";
+import { preverParto } from "@/lib/reproduccion";
 import { db } from "@/lib/supabase/client";
 import type { Cria, Incidencia, Madre } from "@/lib/tipos";
 
@@ -63,7 +64,7 @@ export function FichaMadre({ id }: { id: number }) {
     );
     const madreBio = madre.madre_id ? todas.find((m) => m.numero_crotal_adulto === madre.madre_id) : undefined;
     const partos = [...agrupar(crias, (c) => c.fecha_nacimiento?.slice(0, 10) ?? "")].sort((a, b) => b[0].localeCompare(a[0]));
-    return { madre, resumen, adultas, hijas, madreBio, partos, alertas: alertasMadre(resumen), todas };
+    return { madre, resumen, adultas, hijas, madreBio, partos, alertas: alertasMadre(resumen), prevision: madre.estado === "Activa" ? preverParto(madre, crias, incidencias) : null, todas };
   }, [datos]);
 
   if (error) return <ErrorCarga mensaje={error} onReintentar={recargar} />;
@@ -78,7 +79,7 @@ export function FichaMadre({ id }: { id: number }) {
       </>
     );
 
-  const { madre, resumen: r, adultas, hijas, madreBio, partos, alertas } = vista;
+  const { madre, resumen: r, adultas, hijas, madreBio, partos, alertas, prevision } = vista;
   const activa = madre.estado === "Activa";
   const sePuedeBorrar = r.crias.length === 0 && r.incidencias.length === 0 && hijas.length === 0;
 
@@ -140,6 +141,18 @@ export function FichaMadre({ id }: { id: number }) {
             </div>
           )}
         </Tarjeta>
+
+        {prevision && (
+          <Aviso
+            tono={prevision.estado === "pasada" ? "gris" : "verde"}
+            icono={<CalendarDays className="size-5" />}
+            titulo={prevision.estado === "pasada" ? "Se pasó la fecha sin parto registrado" : `Parto previsto hacia el ${fmtFecha(prevision.probable)}`}
+          >
+            {prevision.estado === "pasada" ? `Se esperaba hacia el ${fmtFecha(prevision.probable)}` : `Entre el ${fmtFecha(prevision.desde)} y el ${fmtFecha(prevision.hasta)}`}
+            {` · ${normalizarTipo(prevision.origen).toLowerCase()} del ${fmtFecha(prevision.fechaEvento)}`}
+            {prevision.confirmada && " · preñez confirmada"}
+          </Aviso>
+        )}
 
         <div className="grid grid-cols-3 gap-2 text-center">
           <Cifra valor={r.partos} etiqueta={r.partos === 1 ? "parto" : "partos"} />

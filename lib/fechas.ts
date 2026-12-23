@@ -86,3 +86,28 @@ export function validarFecha(iso: string | null | undefined, { min = FECHA_MINIM
 export function anioDe(iso: string | null | undefined) {
   return iso ? iso.slice(0, 4) : "";
 }
+
+/** Lunes de la semana de una fecha. */
+export function lunesDe(iso: string) {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const diaSemana = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7; // 0 = lunes
+  return sumarDias(iso, -diaSemana);
+}
+
+/** "22–28 mar 2027" · "29 mar – 4 abr 2027" */
+export function rangoSemana(lunes: string) {
+  const fin = sumarDias(lunes, 6);
+  const [ya, ma, da] = lunes.split("-").map(Number);
+  const [yb, mb, db] = fin.split("-").map(Number);
+  if (ma === mb) return `${da}–${db} ${nombreMes(ma, true)} ${ya}`;
+  return `${da} ${nombreMes(ma, true)}${ya !== yb ? ` ${ya}` : ""} – ${db} ${nombreMes(mb, true)} ${yb}`;
+}
+
+/** "Esta semana", "En 3 semanas", "Hace 2 semanas" */
+export function semanasHasta(lunes: string, hoy = hoyISO()) {
+  const n = Math.round(diasEntre(lunesDe(hoy), lunes) / 7);
+  if (n === 0) return "Esta semana";
+  if (n === 1) return "La semana que viene";
+  if (n === -1) return "La semana pasada";
+  return n > 0 ? `En ${n} semanas` : `Hace ${-n} semanas`;
+}

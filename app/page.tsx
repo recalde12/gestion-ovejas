@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { Baby, ChartColumn, ChevronRight, ClipboardList, Syringe, Tag, TriangleAlert, Trophy } from "lucide-react";
+import { Baby, CalendarDays, ChartColumn, ChevronRight, ClipboardList, Syringe, Tag, TriangleAlert, Trophy } from "lucide-react";
 import { BotonSalir } from "@/components/BotonSalir";
 import { IconoOveja } from "@/components/iconos";
 import { Aviso, Contenido, Dato, Encabezado, Lista, Seccion } from "@/components/ui";
 import { DIAS_CRIA_PENDIENTE, EDAD_DESVIEJE } from "@/lib/config";
 import { traerCrias, traerIncidencias, traerMadres } from "@/lib/datos";
 import { estadisticasAnio } from "@/lib/estadisticas";
-import { diasEntre, edadAnios, hoyISO, nombreMes } from "@/lib/fechas";
-import { cn, eur, num } from "@/lib/formato";
+import { diasEntre, edadAnios, fmtFecha, hoyISO, nombreMes, sumarDias } from "@/lib/fechas";
+import { cn, eur, num, plural } from "@/lib/formato";
+import { calendarioPartos } from "@/lib/reproduccion";
 import { detectarProblemas } from "@/lib/revision";
 import { dbServidor } from "@/lib/supabase/server";
 
@@ -33,6 +34,12 @@ export default async function Inicio() {
   const est = estadisticasAnio(crias, anio);
   const problemas = detectarProblemas(madres, crias, incidencias, hoy);
 
+  // Partos: las que ya están en fechas o entran en las próximas 2 semanas, y las orientativas de los próximos 30 días
+  const partos = calendarioPartos(madres, crias, incidencias, hoy);
+  const aPunto = partos.previsiones.filter((p) => p.desde <= sumarDias(hoy, 14));
+  const porHistorial = partos.porHistorial.filter((p) => p.probable <= sumarDias(hoy, 30));
+  const siguiente = partos.previsiones[0];
+
   // Nacimientos por mes del año en curso
   const porMes = Array.from({ length: 12 }, (_, i) => {
     const mes = `${anio}-${String(i + 1).padStart(2, "0")}`;
@@ -45,6 +52,20 @@ export default async function Inicio() {
   const fechaLarga = fechaTexto.charAt(0).toUpperCase() + fechaTexto.slice(1);
 
   const avisos = [
+    aPunto.length > 0 && {
+      href: "/calendario?vista=fecha",
+      icono: <CalendarDays className="size-5" />,
+      texto: `${plural(aPunto.length, "oveja")} a punto de parir`,
+      detalle: `La primera, hacia el ${fmtFecha(aPunto[0].probable)}`,
+      tono: "text-emerald-700 bg-emerald-50",
+    },
+    porHistorial.length > 0 && {
+      href: "/calendario?vista=historial",
+      icono: <CalendarDays className="size-5" />,
+      texto: `${plural(porHistorial.length, "oveja")} ${porHistorial.length === 1 ? "suele" : "suelen"} parir por estas fechas`,
+      detalle: "Orientativo, según su último parto",
+      tono: "text-emerald-700 bg-emerald-50",
+    },
     pendientes.length > 0 && {
       href: "/crias?destino=FINCA",
       icono: <Baby className="size-5" />,
@@ -164,6 +185,18 @@ export default async function Inicio() {
 
         <Seccion titulo="Análisis">
           <Lista>
+            <Link href="/calendario?vista=fecha" className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
+              <span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+                <CalendarDays className="size-5" />
+              </span>
+              <span className="flex-1">
+                <span className="block font-medium">Partos previstos</span>
+                <span className="block text-sm text-gray-500">
+                  {siguiente ? `${plural(partos.previsiones.length, "oveja")}, desde el ${fmtFecha(siguiente.desde)}` : "Apunta esponjas o cubriciones para calcularlos"}
+                </span>
+              </span>
+              <ChevronRight className="size-5 text-gray-300" />
+            </Link>
             <Link href="/rendimiento" className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50">
               <span className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-700">
                 <Trophy className="size-5" />

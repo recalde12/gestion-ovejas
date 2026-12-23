@@ -6,8 +6,9 @@ import { useAvisos } from "@/components/interactivos";
 import { Aviso, Boton, Campo, Contenido, Encabezado, claseInput } from "@/components/ui";
 import { TIPOS_BAJA, TIPOS_INCIDENCIA, normalizarTipo } from "@/lib/config";
 import { mensajeError } from "@/lib/datos";
-import { hoyISO, validarFecha } from "@/lib/fechas";
+import { fmtFecha, hoyISO, validarFecha } from "@/lib/fechas";
 import { cn } from "@/lib/formato";
+import { calcularParto, tipoReproductivo } from "@/lib/reproduccion";
 import { db } from "@/lib/supabase/client";
 import type { Madre } from "@/lib/tipos";
 
@@ -26,6 +27,8 @@ export function FormIncidencia({ madreInicial, tipoInicial }: { madreInicial?: n
 
   const tipoFinal = normalizarTipo(tipo === "OTRO" ? otro : tipo);
   const esBaja = TIPOS_BAJA.includes(tipoFinal);
+  const repro = tipoReproductivo(tipoFinal);
+  const parto = repro && !validarFecha(fecha) ? calcularParto(repro, fecha) : null;
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,6 +113,12 @@ export function FormIncidencia({ madreInicial, tipoInicial }: { madreInicial?: n
           <Campo etiqueta="Fecha" htmlFor="fecha" error={errores.fecha}>
             <input id="fecha" type="date" className={claseInput} value={fecha} max={hoyISO()} onChange={(e) => setFecha(e.target.value)} aria-invalid={!!errores.fecha} />
           </Campo>
+
+          {parto && (
+            <Aviso tono="verde" titulo={`Parto previsto hacia el ${fmtFecha(parto.probable)}`}>
+              Entre el {fmtFecha(parto.desde)} y el {fmtFecha(parto.hasta)}. {repro === "ESPONJAS" ? "La fecha debe ser la del día en que se ponen las esponjas." : "La fecha debe ser la de la cubrición."}
+            </Aviso>
+          )}
 
           <Campo etiqueta="Observaciones (opcional)" htmlFor="com">
             <textarea id="com" rows={3} className={claseInput} value={comentarios} onChange={(e) => setComentarios(e.target.value)} placeholder="Ej.: cojera pata trasera, antibiótico 5 días…" />

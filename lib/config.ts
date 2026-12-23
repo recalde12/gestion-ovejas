@@ -28,6 +28,9 @@ export function etiquetaDestino(d: string | null | undefined) {
 /** Tipos de incidencia que se ofrecen al registrar (se añaden los que ya existan en la BBDD). */
 export const TIPOS_INCIDENCIA = [
   "ESPONJAS",
+  "CUBRICIÓN",
+  "PREÑADA",
+  "VACÍA",
   "VACUNA",
   "TRATAMIENTO",
   "MAMIA",
@@ -45,7 +48,23 @@ export const TIPOS_INCIDENCIA = [
 export const TIPOS_BAJA = ["BAJA", "VENTA", "MUERTA", "VIEJA"];
 
 /** Estos tipos no son problemas de salud (no cuentan como "mala salud" en el ranking). */
-export const TIPOS_NO_SANITARIOS = ["ESPONJAS", "VACUNA", "VENTA", "BAJA", "MUERTA", "VIEJA"];
+export const TIPOS_NO_SANITARIOS = ["ESPONJAS", "CUBRICIÓN", "PREÑADA", "VACÍA", "VACUNA", "VENTA", "BAJA", "MUERTA", "VIEJA"];
+
+export type TipoReproductivo = "ESPONJAS" | "CUBRICIÓN";
+
+/**
+ * Días hasta el parto y margen, contando desde la fecha apuntada.
+ * Esponjas: la fecha es la de PONERLAS (14 días puestas + celo + gestación). Medido en
+ * el lote del 27/03/2026: los partos llegaron a los 168-173 días. El margen incluye el
+ * segundo celo (unos 17 días después).
+ */
+export const PLAZOS_PARTO: Record<TipoReproductivo, { dias: number; desde: number; hasta: number }> = {
+  ESPONJAS: { dias: 168, desde: 160, hasta: 190 },
+  "CUBRICIÓN": { dias: 150, desde: 144, hasta: 172 },
+};
+
+/** Días entre un parto y el siguiente en este rebaño (mediana 360; más de la mitad entre 11 y 13 meses). */
+export const DIAS_ENTRE_PARTOS = 360;
 
 export function normalizarTipo(tipo: string | null | undefined) {
   return (tipo ?? "").trim().toUpperCase();
@@ -72,7 +91,8 @@ export function tonoTipoIncidencia(tipo: string | null | undefined): Tono {
   const t = normalizarTipo(tipo);
   if (["BAJA", "MUERTA", "VIEJA"].includes(t) || t.startsWith("PARTO MUERTO") || t === "ABORTO") return "rojo";
   if (t === "VENTA") return "verde";
-  if (["ESPONJAS", "ESPONJA", "VACUNA", "TRATAMIENTO"].includes(t)) return "azul";
+  if (t === "PREÑADA") return "verde";
+  if (["ESPONJAS", "ESPONJA", "CUBRICIÓN", "VACUNA", "TRATAMIENTO"].includes(t)) return "azul";
   if (["MAMIA", "COJERA", "SECA"].includes(t)) return "ambar";
   return "gris";
 }
